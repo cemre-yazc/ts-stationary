@@ -1241,15 +1241,3 @@ class TimeSeriesGenerator:
         df.loc[:, 'data'] = series
         df.loc[:, 'stationary'] = 0
         return df, info
-
-    def save_data(dataframes, filename):
-        saved_data = [a.astype({
-            'data': np.float32,
-            "mean_shift": bool,
-            "variance_shift": bool,
-            "trend_shift": bool,
-            "anomaly": bool,
-        }) for a in dataframes]
-        
-        with open(filename, "wb") as f:
-            pickle.dump(saved_data, f)
