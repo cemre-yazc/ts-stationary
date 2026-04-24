@@ -64,7 +64,9 @@ def generate_mean_shift_dataset(
     scale_factor=1,
     seasonal_period=None,
     start_id=1,
-    is_loc=None
+    is_loc=None,
+    slope=None,
+    intercept=None
 ):
     """
     Generate mean shift dataset.
@@ -84,7 +86,8 @@ def generate_mean_shift_dataset(
             loc = location if location else np.random.choice(['beginning', 'middle', 'end'])
             df, info2 = ts.generate_mean_shift(
                 df, signs=signs, num_breaks=1, location=loc,
-                scale_factor=scale_factor, seasonal_period=seasonal_period
+                scale_factor=scale_factor, seasonal_period=seasonal_period,
+                slope=slope, intercept=intercept
             )
             label = f"{kind}_single_mean_shift_{loc}_{l}"
             location_meta = f"{info2['location']}"
@@ -93,7 +96,8 @@ def generate_mean_shift_dataset(
             signs_meta = [np.random.choice([1, -1]) for _ in range(k)]
             df, info2 = ts.generate_mean_shift(
                 df, signs=signs_meta, num_breaks=k,
-                scale_factor=scale_factor, seasonal_period=seasonal_period
+                scale_factor=scale_factor, seasonal_period=seasonal_period,
+                slope=slope, intercept=intercept
             )
             label = f"{kind}_multiple_mean_shifts_{l}"
             location_meta = "multiple"
@@ -157,7 +161,9 @@ def generate_variance_shift_dataset(
     scale_factor=1,
     seasonal_period=None,
     start_id=1,
-    is_loc=None
+    is_loc=None,
+    slope=None,
+    intercept=None
 ):
     """
     Generate variance shift dataset.
@@ -177,7 +183,8 @@ def generate_variance_shift_dataset(
             loc = location if location else np.random.choice(['beginning', 'middle', 'end'])
             df, info2 = ts.generate_variance_shift(
                 df, signs=signs, num_breaks=1, location=loc,
-                scale_factor=scale_factor, seasonal_period=seasonal_period
+                scale_factor=scale_factor, seasonal_period=seasonal_period,
+                slope=slope, intercept=intercept
             )
             label = f"{kind}_single_variance_shift_{loc}_{l}"
             location_meta = f"{info2['location']}"
@@ -186,7 +193,8 @@ def generate_variance_shift_dataset(
             signs_meta = [np.random.choice([1, -1]) for _ in range(k)]
             df, info2 = ts.generate_variance_shift(
                 df, signs=signs_meta, num_breaks=k,
-                scale_factor=scale_factor, seasonal_period=seasonal_period
+                scale_factor=scale_factor, seasonal_period=seasonal_period,
+                slope=slope, intercept=intercept
             )
             label = f"{kind}_multiple_variance_shifts_{l}"
             location_meta = "multiple"
@@ -247,9 +255,10 @@ def generate_trend_shift_dataset(
     num_breaks=2,
     scale_factor=1,
     seasonal_period=None,
-    sign=None,
     start_id=1,
-    is_loc=None
+    is_loc=None,
+    slope=None,
+    intercept=None
 ):
     """
     Generate trend shift dataset.
@@ -273,20 +282,20 @@ def generate_trend_shift_dataset(
                 k
             ).tolist()
         
-        sign = sign if sign is not None else np.random.choice([-1, 1])
-        
         if break_type == 'single':
             loc = location if location else np.random.choice(['beginning', 'middle', 'end'])
             df, info2 = ts.generate_trend_shift(
-                df, sign=sign, num_breaks=1, change_types=current_change_types,
-                location=loc, scale_factor=scale_factor, seasonal_period=seasonal_period
+                df, num_breaks=1, change_types=current_change_types,
+                location=loc, scale_factor=scale_factor, seasonal_period=seasonal_period,
+                slope=slope, intercept=intercept
             )
             label = f"{kind}_single_trend_shift_{loc}_{l}"
             location_meta = f"{info2['location']}"
         elif break_type == 'multiple':
             df, info2 = ts.generate_trend_shift(
-                df, sign=sign, change_types=current_change_types, num_breaks=k,
-                scale_factor=scale_factor, seasonal_period=seasonal_period
+                df, change_types=current_change_types, num_breaks=k,
+                scale_factor=scale_factor, seasonal_period=seasonal_period,
+                slope=slope, intercept=intercept
             )
             label = f"{kind}_multiple_trend_shifts_{l}"
             location_meta = "multiple"
