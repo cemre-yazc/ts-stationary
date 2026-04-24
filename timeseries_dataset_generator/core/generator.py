@@ -4,7 +4,7 @@ import random
 import pickle
 from numpy.polynomial import Polynomial
 from statsmodels.tsa.arima_process import ArmaProcess
-from statsmodels.tsa.seasonal import seasonal_decompose
+from statsmodels.tsa.seasonal import STL,MSTL
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 from statsmodels.tsa.filters.hp_filter import hpfilter
 import warnings
@@ -51,11 +51,6 @@ class TimeSeriesGenerator:
         roots = Polynomial(ma_poly).roots()
         return np.all(np.abs(roots) > 1)
 
-    def extract_seasonal_part(self,series, period):
-        decomposition = seasonal_decompose(series, model='additive', period=period)
-        seasonal = decomposition.seasonal
-        return seasonal
-
     def generate_nonzero_coefs(self, order, low, high, exclusion_lower, exclusion_upper):
         coefs = []
         while len(coefs) < order:
@@ -87,7 +82,7 @@ class TimeSeriesGenerator:
         ar_process = ArmaProcess(ar, ma)
         series = ar_process.generate_sample(nsample=length)
         series = series + np.random.normal(0,noise_std,length)
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         return series, info
             
     def generate_ma_params(self, order_range=(1, 5), coef_range=(-0.9, 0.9)):
@@ -110,7 +105,7 @@ class TimeSeriesGenerator:
         arma_process = ArmaProcess(ar, ma)
         series = arma_process.generate_sample(nsample=length)
         series = series + np.random.normal(0,noise_std,length)
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         return series, info
 
     def generate_arma_params(self, order_range=(1, 5), coef_range=(-0.9, 0.9)):
@@ -135,7 +130,7 @@ class TimeSeriesGenerator:
         arma_process = ArmaProcess(ar, ma)
         series = arma_process.generate_sample(nsample=length)
         series = series + np.random.normal(0,noise_std,length)
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         return series, info
 
     def generate_white_noise(self, length, noise_std = None):
@@ -180,7 +175,7 @@ class TimeSeriesGenerator:
             series = np.cumsum(series)
 
         series = series + np.random.normal(0,noise_std,length)
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         return series, info
 
     def generate_ari_params(self, order_range=(1, 3), d_range = (1, 2), coef_range = (-0.9,0.9)):
@@ -210,7 +205,7 @@ class TimeSeriesGenerator:
                 drift = np.random.uniform(0.01, 0.08)
             series += drift * np.arange(length)
         series = series + np.random.normal(0,noise_std,length)
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         return series, info
 
     def generate_ima_params(self, order_range=(1, 3), d_range = (1,2), coef_range = (-0.9,0.9)):
@@ -240,7 +235,7 @@ class TimeSeriesGenerator:
                 drift = np.random.uniform(0.01, 0.8)
             series += drift * np.arange(length)
         series = series + np.random.normal(0,noise_std,length)
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         return series, info
 
     def generate_sarima_params(self, p_range=(1, 3), d_range=(0, 1), q_range=(1, 3), P_range=(1, 3), Q_range=(1, 3), D_range=(0,1), coef_range = (-0.9,0.9)):
@@ -254,12 +249,13 @@ class TimeSeriesGenerator:
             else:
                 D = np.random.randint(D_range[0], D_range[1] + 1)
             
+            
             P = np.random.randint(P_range[0], P_range[1] + 1)
             Q = np.random.randint(Q_range[0], Q_range[1] + 1)
-            valid_periods = [s for s in [5, 7, 12, 24, 30, 52, 90, 180] if self.length // 12 <= s <= self.length // 4]
-            if not valid_periods:
-                continue
-            s = random.choice(valid_periods)
+            min_period = self.length // 12 
+            max_period = self.length // 6
+            periods = [p for p in [5, 7, 12, 24, 30, 52, 90, 180] if min_period <= p <= max_period]
+            s = random.choice(periods)
 
             ar_params = self.generate_nonzero_coefs(p, coef_range[0], coef_range[1], exclusion_lower=0.3, exclusion_upper=0.6) if p > 0 else np.array([])
             ma_params = self.generate_nonzero_coefs(q, coef_range[0], coef_range[1], exclusion_lower=0.3, exclusion_upper=0.6) if q > 0 else np.array([])
@@ -292,7 +288,7 @@ class TimeSeriesGenerator:
                 if np.sum(np.abs(arma_params)) < 0.6 or np.max(np.abs(arma_params)) > 0.6:
                     continue
 
-                endog = np.random.normal(scale=noise_scale, size=length + warmup)
+                endog = np.random.normal(scale=noise_scale, size=length)
 
                 variance_param = np.array([1.0])
                 full_params = np.concatenate([arma_params, variance_param])
@@ -304,8 +300,8 @@ class TimeSeriesGenerator:
                     enforce_stationarity=False,
                     enforce_invertibility=False)
 
-                series = model.simulate(params=full_params, nsimulations=length + warmup)
-                series = series[warmup:]
+                series = model.simulate(params=full_params, nsimulations=length)
+                #series = series[warmup:]
 
                 if (np.std(series[-length//2:]) < 0.05 or np.max(np.abs(series)) < 0.3):
                     print("Flat or decaying series — discarded")
@@ -314,7 +310,7 @@ class TimeSeriesGenerator:
                     continue
 
                 series += np.random.normal(0, noise_std * 0.2, length)
-                series = self.z_normalize(series)
+                #series = self.z_normalize(series)
                 info = {'type': 'seasonal', 'subtype': 'SARIMA', 'period': period, 'ar_order':p, 'ma_order':q, 'diff':d, 'seasonal_ar_order':P, 'seasonal_ma_order': Q, 'seasonal_diff': D, 'coefs': arma_params}
                 return series, info
 
@@ -334,10 +330,13 @@ class TimeSeriesGenerator:
             P = np.random.randint(P_range[0], P_range[1] + 1)
             Q = np.random.randint(Q_range[0], Q_range[1] + 1)
             D = 0
-            valid_periods = [s for s in [5, 7, 12, 24, 30, 52, 90, 180] if self.length // 12 <= s <= self.length // 4]
-            if not valid_periods:
-                continue
-            s = random.choice(valid_periods)
+            min_period = self.length // 12
+            max_period = self.length // 6  # Ensure at least 6 cycles
+            periods = [p for p in [5, 7, 12, 24, 30, 52, 90, 180] if min_period <= p <= max_period]
+            #valid_periods = [s for s in [5, 7, 12, 24, 30, 52, 90, 180] if self.length // 12 <= s <= self.length // 4]
+            #if not valid_periods:
+            #    continue
+            s = random.choice(periods)
 
             ar_params = self.generate_nonzero_coefs(p, coef_range[0], coef_range[1], exclusion_lower=0.3, exclusion_upper=0.6) if p > 0 else np.array([])
             ma_params = self.generate_nonzero_coefs(q, coef_range[0], coef_range[1], exclusion_lower=0.3, exclusion_upper=0.6) if q > 0 else np.array([])
@@ -371,7 +370,7 @@ class TimeSeriesGenerator:
                     continue
 
                 # Generate longer endog to provide model with memory
-                endog = np.random.normal(scale=noise_scale, size=length + warmup)
+                endog = np.random.normal(scale=noise_scale, size=length)
 
                 variance_param = np.array([1.0])
                 full_params = np.concatenate([arma_params, variance_param])
@@ -383,8 +382,8 @@ class TimeSeriesGenerator:
                     enforce_stationarity=False,
                     enforce_invertibility=False)
 
-                series = model.simulate(params=full_params, nsimulations=length + warmup)
-                series = series[warmup:]
+                series = model.simulate(params=full_params, nsimulations=length)
+                #series = series[warmup:]
 
                 # Post-filter flat or unrealistic series
                 if (np.std(series[-length//2:]) < 0.05 or np.max(np.abs(series)) < 0.3):
@@ -394,7 +393,7 @@ class TimeSeriesGenerator:
                     continue
 
                 series += np.random.normal(0, noise_std * 0.2, length)
-                series = self.z_normalize(series)
+                #series = self.z_normalize(series)
                 info = {'type': 'seasonal', 'subtype': 'SARMA', 'period': period, 'ar_order':p, 'ma_order':q, 'diff':d, 'seasonal_ar_order':P, 'seasonal_ma_order': Q, 'seasonal_diff': D, 'coefs': arma_params}
                 return series, info
 
@@ -535,7 +534,7 @@ class TimeSeriesGenerator:
             direction = np.random.choice([-1, 1])
             series[idx] = np.mean(series) + direction * magnitude
 
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
     
         info = {'type': 'anomaly', 'subtype': 'single_point', 'num_anomalies': num_anomalies, 'anomaly_indices': anomaly_indices, 'location': location}
     
@@ -581,7 +580,7 @@ class TimeSeriesGenerator:
             direction = np.random.choice([-1, 1])
             series[idx] = np.mean(series) + direction * magnitude
 
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
     
         info = {'type': 'anomaly', 'subtype': 'multiple_point','num_anomalies': num_anomalies, 'anomaly_indices': anomaly_indices}
     
@@ -631,7 +630,7 @@ class TimeSeriesGenerator:
     
             series[start:end] += shift
 
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         info = {'type': 'anomaly', 'subtype': 'collective','num_anomalies': num_anomalies, 'location': location}
     
         # Sort and update DataFrame
@@ -771,7 +770,7 @@ class TimeSeriesGenerator:
         trend = intercept + slope * np.arange(len(series)) + np.random.normal(0, noise_std, len(series))
         series += trend * scale_factor
         info = {'type' : 'trend', 'subtype': 'deterministic_linear', 'sign': sign, 'slope': slope, 'intercept': intercept}
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         df.loc[:,'data'] = series
         df.loc[:,'stationary'] = 0
         if sign > 0:
@@ -809,6 +808,7 @@ class TimeSeriesGenerator:
         info = {'type' : 'trend', 'subtype': 'deterministic_quadratic','sign': sign, 'a': a, 'b': b, 'c': c}
     
         series += trend + noise
+        #series = self.z_normalize(series)
         df.loc[:, 'data'] = series
         df.loc[:, 'stationary'] = 0
         df.loc[:, 'det_quad'] = 1
@@ -844,7 +844,7 @@ class TimeSeriesGenerator:
         noise = np.random.normal(0, noise_std, length)
     
         series += trend * scale_factor + noise
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
 
         info = {'type' : 'trend', 'subtype': 'deterministic_cubic','sign': sign, 'a': a, 'b': b}
         
@@ -875,7 +875,7 @@ class TimeSeriesGenerator:
     
         series = trend + noise*3
 
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
 
         info = {'type' : 'trend', 'subtype': 'deterministic_exponential','sign': sign, 'a': a, 'b': b}
     
@@ -894,7 +894,7 @@ class TimeSeriesGenerator:
         noise = np.random.normal(0, noise_std, len(series))
         trend = (a * t + b) * np.exp(-damping_rate * t) * scale_factor + noise
         series += trend
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         info = {'type' : 'trend', 'subtype': 'deterministic_damped','damping_rate': damping_rate, 'a': a, 'b': b}
         df.loc[:, 'data'] = series
         df.loc[:,'stationary'] = 0
@@ -910,14 +910,14 @@ class TimeSeriesGenerator:
         if kind == 'rw':
             info = {'type': 'trend', 'subtytpe': 'random_walk'}
             series = np.cumsum(noise)
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
     
         elif kind == 'rwd':
             if drift is None:
                 drift = np.random.uniform(0.01, 0.1)
             info = {'type': 'trend', 'subtype': 'random_walk_with_drift', 'drift': drift}
             series = drift * t + np.cumsum(noise)
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
     
         elif kind == 'ari':
             series, info = self.generate_ari_series(length=self.length)
@@ -941,17 +941,18 @@ class TimeSeriesGenerator:
 
     #SEASONALITY
 
-    def generate_single_seasonality(self, df, period=None, amplitude=None, noise_std=None, scale_factor = 3):
+    def generate_single_seasonality(self, df, period=None, amplitude=None, noise_std=None, scale_factor = 1):
         series = np.random.normal(loc=0.0, scale=0.2, size=self.length)
+        n=len(series)
         noise_std = noise_std if noise_std is not None else np.random.uniform(0.01, 0.05)
         min_period = 5  
         max_period = len(series) // 6  # Ensure at least 6 cycles
         periods = [p for p in [5, 7, 12, 24, 30, 52, 90, 180] if min_period <= p <= max_period]
         period = period if period is not None else random.choice(periods)
         amplitude = amplitude if amplitude is not None else np.std(series) * np.random.uniform(0.5, 2.5)
-        seasonality = (amplitude * np.sin(2 * np.pi * np.arange(len(series)) / period) + np.random.normal(0, noise_std, size = len(series)))
+        seasonality = (amplitude * np.sin(2 * np.pi * np.arange(n) / period) + np.random.normal(0, noise_std, size = n))
         series += seasonality * scale_factor
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
         info = {'type': 'seasonal', 'subtype': 'single_seasonality', 'period': period, 'amplitude': amplitude}
         df.loc[:,'data'] = series
         df.loc[:,'stationary'] = 0
@@ -961,6 +962,8 @@ class TimeSeriesGenerator:
 
     def generate_multiple_seasonality(self, df, num_components=2, periods=None, amplitudes=None, noise_std=None, scale_factor=3):
         series = np.random.normal(loc=0.0, scale=0.2, size=self.length)
+        n = len(series)
+
         noise_std = noise_std if noise_std is not None else np.random.uniform(0.01, 0.05)
         info = {'type': 'seasonal', 'subtype': 'multiple_seasonality'}
         min_period = 5  
@@ -980,7 +983,7 @@ class TimeSeriesGenerator:
             seasonal_component = amplitude * np.sin(2 * np.pi * np.arange(len(series)) / period)
             seasonal_component += np.random.normal(0, noise_std, size=len(series))
             series += seasonal_component * scale_factor
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
             periods_meta.append(period)
             amplitudes_meta.append(amplitude)
 
@@ -1008,14 +1011,14 @@ class TimeSeriesGenerator:
         if kind == 'sarma':
             series, info = self.generate_sarma_series(self.length)
             if series is None: return None, None # Hata yakalama
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
             df.loc[:, 'data'] = series
             df.loc[:, 'seasonal_base'] = 1
             df.loc[:, 'seasonal'] = 1
         if kind == 'sarima':
             series, info = self.generate_sarima_series(self.length)
             if series is None: return None, None # Hata yakalama
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
             df.loc[:, 'data'] = series
             df.loc[:, 'seasonal_base'] = 1
             df.loc[:, 'seasonal'] = 1
@@ -1027,16 +1030,16 @@ class TimeSeriesGenerator:
     def generate_volatility(self, kind = None):
         if kind == 'arch':
             series, info = self.generate_arch_series(self.length)
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
         elif kind == 'garch':
             series, info = self.generate_garch_series(self.length)
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
         elif kind == 'egarch':
             series, info = self.generate_egarch_series(self.length)
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
         elif kind == 'aparch':
             series, info = self.generate_aparch_series(self.length)
-            series = self.z_normalize(series)
+            #series = self.z_normalize(series)
 
         df = pd.DataFrame({
             'time': np.arange(self.length),
@@ -1049,18 +1052,36 @@ class TimeSeriesGenerator:
 
     #STRUCTURAL BREAKS
     
-    def generate_mean_shift(self, df, signs=None, location=None, num_breaks=None, noise_std = None, scale_factor=1, seasonal_period=None):
+    def generate_mean_shift(self, df, num_breaks=1, scale_factor=1, signs=None, location=None, 
+                            noise_std=None, seasonal_period=None, slope=None, intercept=None):
         series = df['data'].copy()
         n = len(series)
-        with warnings.catch_warnings():
-            warnings.filterwarnings('ignore')
-            residuals, trend = hpfilter(series, lamb=11000)
         noise_std = noise_std if noise_std is not None else np.random.uniform(0.01, 0.05)
         min_distance = 0.1 * n
         created_breaks = []
         magnitudes = []
         info = []
         
+        if seasonal_period is None:
+            seasonal_component = np.zeros(n)
+            shift_target = series.copy()
+
+        elif isinstance(seasonal_period, int):
+            stl = STL(series, period=seasonal_period, robust=True)
+            result = stl.fit()
+
+            seasonal_component = result.seasonal
+            shift_target = series - seasonal_component
+
+        elif isinstance(seasonal_period, (list, tuple)):
+            mstl = MSTL(series, periods=seasonal_period)
+            result = mstl.fit()
+
+            seasonal_component = result.seasonal
+            shift_target = series - seasonal_component.sum(axis=1)
+
+        else:
+            raise ValueError("seasonal_period must be None, an int, or a list/tuple of ints.")
         # Decide break points
         if num_breaks == 1 and location in ["beginning", "middle", "end"]:
             if location == "beginning":
@@ -1074,45 +1095,89 @@ class TimeSeriesGenerator:
             break_points = []
             while len(break_points) < num_breaks and len(candidates) > 0:
                 point = np.random.choice(candidates)
-                if seasonal_period:
+                if isinstance(seasonal_period, int):
                     phase = point % seasonal_period
                     point -= phase
-                break_points.append(point)
-                candidates = candidates[np.abs(candidates - point) >= min_distance]
+                elif isinstance(seasonal_period, (list, tuple)):
+                    sp = np.random.choice(seasonal_period)
+                    phase = point % sp
+                    point -= phase
+                if point not in break_points:
+                    break_points.append(point)
+                    candidates = candidates[np.abs(candidates - point) >= min_distance]
             break_points = sorted(break_points)
+
+        if signs is None or len(signs) != len(break_points):
+            raise ValueError("signs must be a list with the same length as the number of breaks.")
 
         info = {'type': 'structural_break', 'subtype': 'mean_shift', 'num_breaks':num_breaks, 'location' : location}
         
+        prev_point = 0
         # Apply shifts
         for i, break_point in enumerate(break_points):
-            magnitude = np.random.uniform(0.3, 1.5)
+            local_std = np.std(shift_target[prev_point:break_point])
+            magnitude = np.random.uniform(1.5, 3) * local_std
             magnitudes.append(magnitude)
             level_shift = signs[i] * magnitude
-    
-            trend[break_point:] += level_shift * scale_factor 
+            shift_target[break_point:] += level_shift * scale_factor 
             created_breaks.append(break_point)
+            prev_point = break_point
 
         info['shift_indices'] = created_breaks
         info['shift_magnitudes'] = magnitudes
     
         # Reconstruct series
+        if seasonal_period is None:
+            series = shift_target
+        elif isinstance(seasonal_period, int):
+            series = shift_target + seasonal_component
+        elif isinstance(seasonal_period, (list, tuple)):
+            series = shift_target + seasonal_component.sum(axis=1)
+
         noise = np.random.normal(0, noise_std, n)
-        series = residuals + trend + noise
-        series = self.z_normalize(series)
+        series += noise
+        #series = self.z_normalize(series)
+
         df.loc[:,'data'] = series
         df.loc[:,'stationary'] = 0
         return df, info
 
 
-    def generate_variance_shift(self, df, signs=None, location=None, num_breaks=None, scale_factor=1, seasonal_period=None):
+    def generate_variance_shift(self, df, num_breaks=1, scale_factor=1, signs=None, location=None, 
+                                seasonal_period=None, slope=None, intercept=None):
         series = df['data'].copy()
         n = len(series)
         min_distance = 0.1 * n
-        with warnings.catch_warnings():
-            warnings.filterwarnings('ignore')
-            residuals, trend = hpfilter(series, lamb=11000)
         created_breaks = []
         variance_change_factors = []
+
+
+        if seasonal_period is None:
+            seasonal_component = np.zeros(n)
+
+            if slope is not None and intercept is not None:
+                trend_component = intercept + slope * np.arange(n)
+                residual_component = series - trend_component
+            else:
+                trend_component = np.zeros(n)
+                residual_component = series.copy()
+
+        elif isinstance(seasonal_period, int):
+            stl = STL(series, period=seasonal_period, robust=True)
+            result = stl.fit()
+            trend_component = result.trend
+            seasonal_component = result.seasonal
+            residual_component = result.resid
+
+        elif isinstance(seasonal_period, (list, tuple)):
+            mstl = MSTL(series, periods=seasonal_period)
+            result = mstl.fit()
+            trend_component = result.trend
+            seasonal_component = result.seasonal
+            residual_component = result.resid
+
+        else:
+            raise ValueError("seasonal_period must be None, an int, or a list/tuple of ints.")
 
         if num_breaks == 1 and location in ["beginning", "middle", "end"]:
             if location == "beginning":
@@ -1126,12 +1191,20 @@ class TimeSeriesGenerator:
             break_points = []
             while len(break_points) < num_breaks and len(candidates) > 0:
                 point = np.random.choice(candidates)
-                if seasonal_period:
+                if isinstance(seasonal_period, int):
                     phase = point % seasonal_period
                     point -= phase
-                break_points.append(point)
-                candidates = candidates[np.abs(candidates - point) >= min_distance]
+                elif isinstance(seasonal_period, (list, tuple)):
+                    sp = np.random.choice(seasonal_period)
+                    phase = point % sp
+                    point -= phase
+                if point not in break_points:
+                    break_points.append(point)
+                    candidates = candidates[np.abs(candidates - point) >= min_distance]
             break_points = sorted(break_points)
+
+        if signs is None or len(signs) != len(break_points):
+            raise ValueError("signs must be a list with the same length as the number of breaks.")
 
         info = {'type': 'structural_break', 'subtype': 'variance_shift', 'num_breaks':num_breaks, 'location' : location}
         
@@ -1139,40 +1212,62 @@ class TimeSeriesGenerator:
             variance_factor = np.random.uniform(1.5, 3)
             variance_change_factors.append(variance_factor)
             if signs[i] > 0:
-                residuals[break_point:] *= variance_factor * scale_factor
+                residual_component[break_point:] *= variance_factor * scale_factor
             elif signs[i] < 0:
-                residuals[break_point:] /= variance_factor * scale_factor
-    
+                residual_component[break_point:] /= variance_factor * scale_factor
             created_breaks.append((break_point))
+
+        if seasonal_period is None:
+            series = trend_component + residual_component
+
+        elif isinstance(seasonal_period, int):
+            series = trend_component + seasonal_component + residual_component
+
+        elif isinstance(seasonal_period, (list, tuple)):
+            series = trend_component + seasonal_component.sum(axis=1) + residual_component
 
         info['shift_indices'] = created_breaks
         info['shift_magnitudes'] = variance_change_factors
     
-        series = residuals + trend
-        series = self.z_normalize(series)
+        #series = self.z_normalize(series)
     
         df.loc[:,'data'] = series
         df.loc[:,'stationary'] = 0
         return df, info
 
-
-    def generate_trend_shift(self, df, sign=None, location=None, num_breaks=None, change_types=None,
-                             seasonal_period=None, scale_factor=1, noise_std=None):
+    def generate_trend_shift(self, df, location="middle", num_breaks=1, scale_factor = 1, change_types=None,
+                            slope=None, intercept=None, seasonal_period=None, noise_std=None):
         series = df['data'].copy()
         n = len(series)
         min_distance = 0.1 * n
-        with warnings.catch_warnings():
-            warnings.filterwarnings('ignore')
-            residuals, trend = hpfilter(series, lamb=11000)
-        noise_std = noise_std if noise_std is not None else np.random.uniform(5, 15)
+        noise_std = noise_std if noise_std is not None else np.random.uniform(0.01, 0.05)
         created_breaks = []
         created_change_types = []
-    
-        if seasonal_period:
-            seasonality = np.sin(2 * np.pi * np.arange(n) / seasonal_period)
+
+        if slope is None or intercept is None:
+            raise ValueError("slope and intercept must be provided trend shift.")
+
+        if seasonal_period is None:
+            original_trend = intercept + slope * np.arange(n)
+            residual_component = series - original_trend
+
+        elif isinstance(seasonal_period, int):
+            stl = STL(series, period=seasonal_period, robust=True)
+            result = stl.fit()
+
+            seasonal_component = result.seasonal
+            residual_component = result.resid
+
+        elif isinstance(seasonal_period, (list, tuple)):
+            mstl = MSTL(series, periods=seasonal_period)
+            result = mstl.fit()
+
+            seasonal_component = result.seasonal
+            residual_component = result.resid
+
         else:
-            seasonality = np.zeros(n)
-    
+            raise ValueError("seasonal_period must be None, an int, or a list/tuple of ints.")
+
         # Decide break points
         if num_breaks == 1 and location in ["beginning", "middle", "end"]:
             if location == "beginning":
@@ -1186,30 +1281,38 @@ class TimeSeriesGenerator:
             break_points = []
             while len(break_points) < num_breaks and len(candidates) > 0:
                 point = np.random.choice(candidates)
-                if seasonal_period:
+                if isinstance(seasonal_period, int): #buraya bak bir 
                     phase = point % seasonal_period
                     point -= phase
-                break_points.append(point)
-                candidates = candidates[np.abs(candidates - point) >= min_distance]
+                elif isinstance(seasonal_period, (list, tuple)):
+                    sp = np.random.choice(seasonal_period)
+                    phase = point % sp
+                    point -= phase
+                if point not in break_points:
+                    break_points.append(point)
+                    candidates = candidates[np.abs(candidates - point) >= min_distance]
             break_points = sorted(break_points)
     
         # Validate change_types input
         if change_types is None or len(change_types) != len(break_points):
             raise ValueError("change_types must be a list with the same length as the number of breaks.")
-    
+
+
         # Initialize trend array
-        current_slope = np.random.uniform(0.1, 0.9) * sign
-        current_level = 0
+        current_slope = slope
+        current_level = intercept
+        trend = np.zeros(n)
         prev_point = 0
 
-        info = {'type': 'structural_break', 'subtypse': 'trend_shift', 'num_breaks': num_breaks, 'location' :location}
+        info = {'type': 'structural_break', 'subtype': 'trend_shift', 'num_breaks': num_breaks, 'location' :location}
         
         for i, break_point in enumerate(break_points + [n]):  # Include end of series
             slope_change_factor = np.random.uniform(1.5, 4.5)
             segment_length = break_point - prev_point
-            segment_trend = current_level + current_slope * np.arange(segment_length)
-            trend[prev_point:break_point] = segment_trend
-            current_level = segment_trend[-1]
+            if segment_length > 0:
+                segment_trend = current_level + current_slope * np.arange(segment_length)
+                trend[prev_point:break_point] = segment_trend
+                current_level = segment_trend[-1]
     
             if break_point == n:
                 break
@@ -1219,9 +1322,9 @@ class TimeSeriesGenerator:
             if change_type == 'direction_change':
                 current_slope = -current_slope
             elif change_type == 'magnitude_change':
-                current_slope = current_slope * slope_change_factor
+                current_slope = current_slope * slope_change_factor * scale_factor
             elif change_type == 'direction_and_magnitude_change':
-                current_slope = -current_slope * slope_change_factor
+                current_slope = -current_slope * slope_change_factor * scale_factor
             else:
                 raise ValueError("Invalid change_type: " + str(change_type))
     
@@ -1232,10 +1335,17 @@ class TimeSeriesGenerator:
         info['shift_indices'] = created_breaks
         info['shift_types'] = created_change_types
     
-        # Final series
-        seasonal_factor = np.random.uniform(30, 45)
-        series = trend + residuals + seasonality * seasonal_factor + np.random.normal(0, noise_std, size=n)
-        series = self.z_normalize(series)
+
+        if seasonal_period is None:
+            series = trend + residual_component + np.random.normal(0, noise_std, size=n)
+
+        elif isinstance(seasonal_period, int):
+            series = trend + seasonal_component + residual_component + np.random.normal(0, noise_std, size=n)
+
+        elif isinstance(seasonal_period, (list, tuple)):
+            series = trend + seasonal_component.sum(axis=1) + residual_component + np.random.normal(0, noise_std, size=n)   
+
+        #series = self.z_normalize(series)
     
         # Update dataframe
         df.loc[:, 'data'] = series
