@@ -1,3 +1,7 @@
+> ⚠️ **This repository has been superseded.**  
+> Development continues at [betise](https://github.com/ismailguzel/betise).  
+> The published dataset on Zenodo was generated with BeTiSe — see the new repo for citation and documentation.
+
 # Time Series Dataset Generator
 
 A modular Python library for generating synthetic time series datasets with various characteristics.
